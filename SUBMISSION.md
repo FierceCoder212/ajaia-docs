@@ -6,7 +6,7 @@
 
 - **Live app:** https://ajaia-docs-tau-five.vercel.app
 - **Source:** https://github.com/FierceCoder212/ajaia-docs (also included in this folder)
-- **Walkthrough video:** see `VIDEO_URL.txt`
+- **Walkthrough video:** https://www.loom.com/share/fe36819e23db469da6f47cb0b8c1007c
 
 ## Test accounts
 
