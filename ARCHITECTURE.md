@@ -46,7 +46,7 @@ Ownership is a column, not a share row, so a document always has exactly one own
 - Comments and suggestion mode, version history
 - Sign-up, password reset, organizations, link sharing
 - Images, tables and file attachments inside documents
-- Pagination and search on the dashboard (fine at demo scale)
+- Pagination and server-side full-text search (client-side search is fine at demo scale)
 
 ## What I'd build next (2–4 hours)
 
