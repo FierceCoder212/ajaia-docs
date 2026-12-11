@@ -4,8 +4,8 @@
 
 ## Links
 
-- **Live app:** _LIVE_URL_
-- **Source:** _REPO_URL_ (also included in this folder)
+- **Live app:** https://ajaia-docs-tau-five.vercel.app
+- **Source:** https://github.com/FierceCoder212/ajaia-docs (also included in this folder)
 - **Walkthrough video:** see `VIDEO_URL.txt`
 
 ## Test accounts

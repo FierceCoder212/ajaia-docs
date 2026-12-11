@@ -2,7 +2,7 @@
 
 A small full-stack document editor inspired by Google Docs: rich-text editing with autosave, file import, and owner/editor/viewer sharing, deployed with persistent storage.
 
-> **Live app:** _LIVE_URL_ · **Walkthrough video:** see `VIDEO_URL.txt`
+> **Live app:** https://ajaia-docs-tau-five.vercel.app · **Walkthrough video:** see `VIDEO_URL.txt`
 
 **Demo accounts** (password `demo1234` for all, or one-click buttons on the login screen):
 
