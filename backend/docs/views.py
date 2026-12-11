@@ -1,6 +1,7 @@
 from datetime import timedelta
 
 from django.contrib.auth import authenticate, get_user_model
+from django.db import connection
 from django.db.models import Count, F
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
@@ -37,7 +38,18 @@ PRESENCE_TTL = timedelta(seconds=20)  # clients heartbeat every 5 s
 @api_view(["GET"])
 @permission_classes([AllowAny])
 def health(request):
-    return Response({"status": "ok"})
+    """Liveness plus a database check (engine name only, never connection details)."""
+    engine = connection.vendor
+    try:
+        with connection.cursor() as cursor:
+            cursor.execute("SELECT 1")
+        db_ok = User.objects.exists()  # also proves migrations ran
+    except Exception:
+        db_ok = False
+    return Response(
+        {"status": "ok" if db_ok else "degraded", "database": engine, "database_ready": db_ok},
+        status=status.HTTP_200_OK if db_ok else status.HTTP_503_SERVICE_UNAVAILABLE,
+    )
 
 
 @api_view(["GET"])
