@@ -37,7 +37,7 @@ async function clickByTitle(page, title) {
   }
   throw new Error(`no toolbar button ${title}`)
 }
-const savedText = () => document.querySelector('.save-status')?.textContent === 'All changes saved'
+const savedText = () => document.querySelector('.save-status')?.textContent.trim() === 'Saved'
 const check = (label, ok) => {
   console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}`)
   if (!ok) process.exitCode = 1
@@ -52,7 +52,7 @@ await loginAs(alice, 'Alice')
 check('Alice sees welcome doc under My documents', (await alice.$eval('.doc-section', (e) => e.textContent)).includes('Welcome to Ajaia Docs'))
 
 // 2. Create, rename, format, autosave
-await alice.click('.dashboard-actions .btn.primary')
+await alice.click('.hero-actions .btn.primary')
 await alice.waitForSelector('.ProseMirror')
 const title = await alice.$('.title-field input')
 await title.click()
@@ -76,7 +76,7 @@ await alice.keyboard.type('Rich-text editing')
 await alice.keyboard.press('Enter')
 await alice.keyboard.type('Sharing with roles')
 await alice.waitForFunction(savedText, { timeout: 10000 })
-check('Autosave reached "All changes saved"', true)
+check('Autosave reached "Saved"', true)
 await alice.screenshot({ path: `${OUT}/02-editor.png` })
 const docUrl = alice.url()
 
@@ -138,7 +138,7 @@ await (await carol.$('input[type=file]')).uploadFile(`${OUT}/01-login.png`)
 await carol.waitForSelector('.dashboard .error')
 check('Unsupported file type is rejected with a message', (await carol.$eval('.dashboard .error', (e) => e.textContent)).includes('Unsupported file type'))
 
-// 7. Concurrent edit: Alice saves first, Bob's stale save is caught
+// 7. Presence, live updates and conflict resolution
 const bobCtx = await browser.createBrowserContext()
 const bob = await newPage(bobCtx)
 await loginAs(bob, 'Bob')
@@ -146,26 +146,55 @@ await bob.goto(docUrl, { waitUntil: 'networkidle2' })
 await bob.waitForSelector('.ProseMirror')
 await alice.goto(docUrl, { waitUntil: 'networkidle2' })
 await alice.waitForSelector('.ProseMirror')
+await alice.waitForSelector('.presence', { timeout: 12000 })
+check('Presence: Alice sees Bob in the document', (await alice.$eval('.presence', (e) => e.getAttribute('aria-label'))).includes('Bob'))
+await alice.screenshot({ path: `${OUT}/06-presence.png` })
+
+// Alice edits while Bob is idle -> Bob's page updates in place, no reload.
 await alice.click('.ProseMirror p')
 await alice.keyboard.press('End')
 await alice.keyboard.type(' (Alice edit)')
 await alice.waitForFunction(savedText, { timeout: 10000 })
+await bob.waitForFunction(() => document.querySelector('.ProseMirror')?.textContent.includes('(Alice edit)'), { timeout: 15000 })
+check('Live update: idle collaborator receives the change without reloading', true)
+
+// Both type at once -> the later save opens the resolver with both versions.
 await bob.click('.ProseMirror p')
 await bob.keyboard.press('End')
+await alice.click('.ProseMirror p')
+await alice.keyboard.press('End')
+await alice.keyboard.type(' (Alice again)')
+await alice.waitForFunction(savedText, { timeout: 10000 })
 await bob.keyboard.type(' (Bob edit)')
-await bob.waitForSelector('.banner.warn', { timeout: 10000 })
-check('Stale save shows conflict banner instead of overwriting', (await bob.$eval('.banner.warn', (e) => e.textContent)).includes('changed by someone else'))
-await bob.screenshot({ path: `${OUT}/06-conflict.png` })
-await bob.click('.banner.warn .btn')
-await bob.waitForFunction(() => document.querySelector('.ProseMirror')?.textContent.includes('(Alice edit)'), { timeout: 10000 })
-check("Reload latest shows the other user's edit", true)
+await bob.waitForSelector('.conflict-dialog[open]', { timeout: 15000 })
+await bob.waitForFunction(() => document.querySelectorAll('.compare-body')[0]?.textContent.includes('(Alice again)'), { timeout: 10000 })
+const compare = await bob.$$eval('.compare-body', (els) => els.map((e) => e.textContent))
+check('Conflict resolver shows both versions', compare[0].includes('(Alice again)') && compare[1].includes('(Bob edit)'))
+await bob.screenshot({ path: `${OUT}/07-conflict.png` })
+for (const b of await bob.$$('.conflict-dialog footer button')) {
+  if ((await b.evaluate((e) => e.textContent)).includes('Keep my version')) {
+    await b.click()
+    break
+  }
+}
+await bob.waitForFunction(() => !document.querySelector('.conflict-dialog[open]'), { timeout: 10000 })
+await alice.waitForFunction(() => document.querySelector('.ProseMirror')?.textContent.includes('(Bob edit)'), { timeout: 15000 })
+check("Keep my version saves Bob's text and Alice receives it live", true)
+
+// Dashboard search
+await carol.goto(BASE, { waitUntil: 'networkidle2' })
+await carol.waitForSelector('.doc-section')
+await carol.type('.search input', 'sprint')
+const visible = await carol.$$eval('.doc-card .doc-title', (els) => els.map((e) => e.textContent))
+check('Search filters by content', visible.length === 1 && visible[0] === 'sample-import')
+await carol.screenshot({ path: `${OUT}/08-search.png` })
 
 // 8. Mobile layout
 const mobile = await newPage(carolCtx)
 await mobile.setViewport({ width: 390, height: 844, isMobile: true })
 await mobile.goto(docUrl, { waitUntil: 'networkidle2' })
 await mobile.waitForSelector('.ProseMirror')
-await mobile.screenshot({ path: `${OUT}/07-mobile.png` })
+await mobile.screenshot({ path: `${OUT}/09-mobile.png` })
 
 console.log('console/page errors:', errors)
 await browser.close()

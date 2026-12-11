@@ -4,7 +4,7 @@ import { api, type DocumentDetail, type Share, type ShareRole } from '../api/cli
 interface Props {
   doc: DocumentDetail
   onClose: () => void
-  onChange: (shares: Share[]) => void
+  onChange: (shares: Share[], message: string) => void
 }
 
 export function ShareDialog({ doc, onClose, onChange }: Props) {
@@ -25,7 +25,10 @@ export function ShareDialog({ doc, onClose, onChange }: Props) {
     setError(null)
     try {
       const share = await api.share(doc.id, email.trim(), role)
-      onChange([...shares.filter((s) => s.user.id !== share.user.id), share])
+      onChange(
+        [...shares.filter((s) => s.user.id !== share.user.id), share],
+        `Shared with ${share.user.name} (${share.role === 'editor' ? 'can edit' : 'can view'})`,
+      )
       setEmail('')
     } catch (err) {
       setError((err as Error).message)
@@ -37,7 +40,10 @@ export function ShareDialog({ doc, onClose, onChange }: Props) {
   const changeRole = async (share: Share, next: ShareRole) => {
     try {
       const updated = await api.share(doc.id, share.user.email, next)
-      onChange(shares.map((s) => (s.user.id === updated.user.id ? updated : s)))
+      onChange(
+        shares.map((s) => (s.user.id === updated.user.id ? updated : s)),
+        `${updated.user.name} can now ${updated.role === 'editor' ? 'edit' : 'only view'}`,
+      )
     } catch (err) {
       setError((err as Error).message)
     }
@@ -46,7 +52,10 @@ export function ShareDialog({ doc, onClose, onChange }: Props) {
   const remove = async (share: Share) => {
     try {
       await api.unshare(doc.id, share.user.id)
-      onChange(shares.filter((s) => s.user.id !== share.user.id))
+      onChange(
+        shares.filter((s) => s.user.id !== share.user.id),
+        `Removed ${share.user.name}'s access`,
+      )
     } catch (err) {
       setError((err as Error).message)
     }

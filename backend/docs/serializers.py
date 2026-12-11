@@ -1,7 +1,7 @@
 from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
-from .content import MAX_CONTENT_CHARS
+from .content import MAX_CONTENT_CHARS, plain_preview
 from .models import Document, DocumentShare, Role
 
 User = get_user_model()
@@ -19,10 +19,15 @@ class LoginSerializer(serializers.Serializer):
 class DocumentSummarySerializer(serializers.ModelSerializer):
     owner = serializers.SerializerMethodField()
     role = serializers.SerializerMethodField()
+    preview = serializers.SerializerMethodField()
+    share_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Document
-        fields = ["id", "title", "owner", "role", "updated_at"]
+        fields = ["id", "title", "owner", "role", "preview", "share_count", "updated_at"]
+
+    def get_preview(self, doc):
+        return plain_preview(doc.content)
 
     def get_owner(self, doc):
         return user_payload(doc.owner)
@@ -74,3 +79,8 @@ class ShareCreateSerializer(serializers.Serializer):
             return User.objects.get(email__iexact=value)
         except User.DoesNotExist:
             raise serializers.ValidationError("No user with that email. Try one of the demo accounts.")
+
+
+class PresenceSerializer(serializers.Serializer):
+    editing = serializers.BooleanField(default=False)
+    leaving = serializers.BooleanField(default=False)

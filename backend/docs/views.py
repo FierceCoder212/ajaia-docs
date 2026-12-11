@@ -1,5 +1,7 @@
+from datetime import timedelta
+
 from django.contrib.auth import authenticate, get_user_model
-from django.db.models import F
+from django.db.models import Count, F
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from rest_framework import status
@@ -12,18 +14,21 @@ from rest_framework.response import Response
 
 from . import access
 from .content import ContentImportError, file_to_html, sanitize_html
-from .models import Document, DocumentShare
+from .models import Document, DocumentShare, Presence
 from .serializers import (
     DocumentCreateSerializer,
     DocumentSummarySerializer,
     DocumentUpdateSerializer,
     LoginSerializer,
+    PresenceSerializer,
     ShareCreateSerializer,
     ShareSerializer,
     user_payload,
 )
 
 User = get_user_model()
+
+PRESENCE_TTL = timedelta(seconds=20)  # clients heartbeat every 5 s
 
 
 # --- Auth -------------------------------------------------------------------
@@ -91,7 +96,11 @@ def documents(request):
         )
         return Response(_document_payload(doc, access.OWNER), status=status.HTTP_201_CREATED)
 
-    docs = access.visible_documents(request.user).select_related("owner")
+    docs = (
+        access.visible_documents(request.user)
+        .select_related("owner")
+        .annotate(share_count=Count("shares", distinct=True))
+    )
     roles = dict(DocumentShare.objects.filter(user=request.user).values_list("document_id", "role"))
     data = DocumentSummarySerializer(docs, many=True, context={"roles": roles}).data
     return Response(
@@ -159,6 +168,39 @@ def import_document(request):
         raise ValidationError({"file": str(exc)})
     doc = Document.objects.create(owner=request.user, title=title, content=content, updated_by=request.user)
     return Response(_document_payload(doc, access.OWNER), status=status.HTTP_201_CREATED)
+
+
+@api_view(["POST"])
+def presence(request, doc_id):
+    """Heartbeat: record that I have the document open; return who else does and the latest version.
+
+    The version lets an idle client pull in other people's saves, and lets an
+    editing client warn *before* its next save would conflict.
+    """
+    doc, _role = access.get_document(request.user, doc_id)
+    body = PresenceSerializer(data=request.data)
+    body.is_valid(raise_exception=True)
+    now = timezone.now()
+    if body.validated_data["leaving"]:
+        Presence.objects.filter(document=doc, user=request.user).delete()
+    else:
+        Presence.objects.update_or_create(
+            document=doc, user=request.user, defaults={"last_seen": now, "editing": body.validated_data["editing"]}
+        )
+    active = (
+        Presence.objects.filter(document=doc, last_seen__gte=now - PRESENCE_TTL)
+        .exclude(user=request.user)
+        .select_related("user")
+        .order_by("user__first_name")
+    )
+    return Response(
+        {
+            "others": [{**user_payload(p.user), "editing": p.editing} for p in active],
+            "version": doc.version,
+            "updated_at": doc.updated_at,
+            "updated_by": user_payload(doc.updated_by) if doc.updated_by else None,
+        }
+    )
 
 
 # --- Sharing ----------------------------------------------------------------

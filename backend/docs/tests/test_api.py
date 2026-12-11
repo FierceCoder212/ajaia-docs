@@ -167,3 +167,24 @@ class ImportTests(ApiTestCase):
         self.assertIn("Unsupported file type", self.upload("photo.png", b"\x89PNG").json()["detail"])
         self.assertIn("valid Word document", self.upload("bad.docx", b"not a zip").json()["detail"])
         self.assertIn("empty", self.upload("empty.txt", b"   ").json()["detail"])
+
+
+class PresenceAndPreviewTests(ApiTestCase):
+    def test_presence_lists_other_active_users_and_latest_version(self):
+        alice, bob = self.client_for("alice"), self.client_for("bob")
+        bob.post(self.url("/presence"), {"editing": True}, format="json")
+        res = alice.post(self.url("/presence"), {}, format="json").json()
+        self.assertEqual([(o["name"], o["editing"]) for o in res["others"]], [("Bob Editor", True)])
+        self.assertEqual(res["version"], 1)
+
+        bob.post(self.url("/presence"), {"leaving": True}, format="json")
+        self.assertEqual(alice.post(self.url("/presence"), {}, format="json").json()["others"], [])
+
+    def test_presence_requires_access(self):
+        DocumentShare.objects.filter(user__username="carol@ajaia.demo").delete()
+        self.assertEqual(self.client_for("carol").post(self.url("/presence"), {}, format="json").status_code, 404)
+
+    def test_dashboard_has_preview_and_share_count(self):
+        owned = self.client_for("alice").get("/api/documents").json()["owned"][0]
+        self.assertTrue(owned["preview"].startswith("Welcome to Ajaia Docs This document is owned by Alice"))
+        self.assertEqual(owned["share_count"], 2)

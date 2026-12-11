@@ -11,7 +11,8 @@ const DEBOUNCE_MS = 800
  * - Edits schedule a save 800 ms after typing stops; Ctrl+S saves immediately.
  * - Only one request is in flight; edits made meanwhile trigger one follow-up save.
  * - Each save sends the version this tab last saw. A 409 means someone else saved
- *   first: autosave stops and the UI offers to reload, so nobody's work is silently lost.
+ *   first: autosave pauses and keeps this tab's text (`conflictHtml`) so the user
+ *   can choose whose version wins. Nothing is ever silently overwritten or lost.
  */
 export function useAutosave(doc: DocumentDetail, getContent: () => string | null) {
   // The editor component is remounted whenever a fresh copy of the document is
@@ -21,8 +22,10 @@ export function useAutosave(doc: DocumentDetail, getContent: () => string | null
   const [message, setMessage] = useState<string | null>(null)
   const [savedAt, setSavedAt] = useState<string>(doc.updated_at)
   const [savedByMe, setSavedByMe] = useState(false)
+  const [conflictHtml, setConflictHtml] = useState<string | null>(null)
   const docId = doc.id
   const version = useRef(doc.version)
+  const [currentVersion, setCurrentVersion] = useState(doc.version) // render-safe mirror of `version`
   const inFlight = useRef(false)
   const dirtyAgain = useRef(false)
   const stopped = useRef(false)
@@ -51,6 +54,7 @@ export function useAutosave(doc: DocumentDetail, getContent: () => string | null
     try {
       const saved = await api.saveContent(docId, content, version.current)
       version.current = saved.version
+      setCurrentVersion(saved.version)
       setSavedAt(saved.updated_at)
       setSavedByMe(true)
       update(dirtyAgain.current ? 'unsaved' : 'saved')
@@ -58,6 +62,7 @@ export function useAutosave(doc: DocumentDetail, getContent: () => string | null
       const e = err as ApiError
       if (e.status === 409) {
         stopped.current = true
+        setConflictHtml(getContent() ?? content)
         update('conflict')
       } else {
         update('error')
@@ -81,6 +86,34 @@ export function useAutosave(doc: DocumentDetail, getContent: () => string | null
     timer.current = window.setTimeout(save, DEBOUNCE_MS)
   }, [save])
 
+  /** Adopt a newer server version that was pulled into the editor (no local edits pending). */
+  const syncTo = useCallback((nextVersion: number, nextSavedAt: string) => {
+    version.current = nextVersion
+    setCurrentVersion(nextVersion)
+    setSavedAt(nextSavedAt)
+    setSavedByMe(false)
+  }, [])
+
+  /** Explicitly overwrite the latest server version with `content` (user chose "keep mine"). */
+  const overwrite = useCallback(
+    async (content: string) => {
+      const latest = await api.getDocument(docId)
+      const saved = await api.saveContent(docId, content, latest.version)
+      version.current = saved.version
+      setCurrentVersion(saved.version)
+      stopped.current = false
+      setConflictHtml(null)
+      setMessage(null)
+      setSavedAt(saved.updated_at)
+      setSavedByMe(true)
+      update('saved')
+      return saved
+    },
+    [docId],
+  )
+
+  const isDirty = useCallback(() => statusRef.current !== 'saved', [])
+
   // Warn before leaving with unsaved edits; flush on unmount (e.g. navigating back).
   useEffect(() => {
     const beforeUnload = (e: BeforeUnloadEvent) => {
@@ -93,5 +126,17 @@ export function useAutosave(doc: DocumentDetail, getContent: () => string | null
     }
   }, [save])
 
-  return { status, message, savedAt, savedByMe, markDirty, saveNow: save }
+  return {
+    status,
+    message,
+    savedAt,
+    savedByMe,
+    conflictHtml,
+    version: currentVersion,
+    markDirty,
+    saveNow: save,
+    syncTo,
+    overwrite,
+    isDirty,
+  }
 }

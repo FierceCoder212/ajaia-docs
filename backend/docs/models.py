@@ -40,3 +40,15 @@ class DocumentShare(models.Model):
     class Meta:
         constraints = [models.UniqueConstraint(fields=["document", "user"], name="unique_share_per_user")]
         ordering = ["created_at"]
+
+
+class Presence(models.Model):
+    """Who has a document open right now (refreshed by a client heartbeat)."""
+
+    document = models.ForeignKey(Document, on_delete=models.CASCADE, related_name="presence")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    editing = models.BooleanField(default=False)  # has unsaved/recent edits vs just viewing
+    last_seen = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["document", "user"], name="unique_presence_per_user")]

@@ -76,3 +76,14 @@ def file_to_html(filename: str, data: bytes) -> tuple[str, str]:
 
     title = (path.stem.strip() or "Imported document")[:200]
     return title, sanitize_html(body)
+
+
+_TAG = re.compile(r"<[^>]+>")
+_BLOCK_END = re.compile(r"</(p|h[1-3]|li|blockquote|pre)>|<br\s*/?>", re.I)
+
+
+def plain_preview(content: str, length: int = 160) -> str:
+    """Short plain-text excerpt for the dashboard."""
+    text = html.unescape(_TAG.sub("", _BLOCK_END.sub(" ", content)))
+    text = " ".join(text.split())
+    return text if len(text) <= length else text[: length - 1].rstrip() + "…"

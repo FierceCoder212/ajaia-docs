@@ -14,7 +14,16 @@ export interface DocumentSummary {
   title: string
   owner: User
   role: Role
+  preview: string
+  share_count: number
   updated_at: string
+}
+
+export interface PresenceInfo {
+  others: (User & { editing: boolean })[]
+  version: number
+  updated_at: string
+  updated_by: User | null
 }
 
 export interface Share {
@@ -114,6 +123,9 @@ export const api = {
     form.append('file', file)
     return request<DocumentDetail>('/documents/import', { method: 'POST', body: form })
   },
+
+  presence: (id: string, body: { editing?: boolean; leaving?: boolean }) =>
+    request<PresenceInfo>(`/documents/${id}/presence`, { ...json('POST', body), keepalive: Boolean(body.leaving) }),
 
   share: (id: string, email: string, role: ShareRole) =>
     request<Share>(`/documents/${id}/shares`, json('POST', { email, role })),

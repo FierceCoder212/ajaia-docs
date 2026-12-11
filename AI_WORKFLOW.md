@@ -17,6 +17,8 @@ These are real examples from this build:
 
 - **Autosave version bug (caught in review before running).** The first draft of `useAutosave` reset its stored version whenever the document object changed, and renaming or re-sharing a document changes that object. After a rename, the next save would have sent an out-of-date version and been wrongly rejected as a conflict. Fixed by initialising from the loaded document only (the editor remounts on every fresh load).
 - **Toolbar stole focus (caught by the E2E test).** Characters typed right after clicking Bold went missing ("collaborative" was saved as "orative"), because the button took focus away from the editor. The fix keeps focus in the document (`preventDefault` on toolbar mousedown), which also preserves the selected text.
+- **Own-save race in live updates (caught in review).** The first version of "someone else saved a newer version" compared only version numbers. A heartbeat landing while this tab's own save was still in flight would have shown a false warning about *yourself*. Fixed by ignoring versions saved by the current user.
+- **First conflict UX was rejected as not good enough.** The original conflict banner only offered "Reload latest", which discarded the second person's edits. It was replaced with a side-by-side resolver that keeps both versions until the user decides.
 - **Rejected Vercel's suggested "multi-service" config.** On import, Vercel proposed splitting the repo into three services with internal bindings. That's unnecessary for one API plus static files, so I kept a single `vercel.json` with a Python function and SPA rewrites.
 - **Error messages:** the generated error handler prefixed field names ("email: No user with that email…"). It read like a stack trace, so it was changed to show the message only.
 - **Test speed:** the first test run took 29 s because of password hashing. A fast hasher in tests brought it to about 1 s.
@@ -24,8 +26,8 @@ These are real examples from this build:
 
 ## How correctness, UX and reliability were verified
 
-- **14 API tests** (`backend/docs/tests`): owner/editor/viewer/stranger matrix, revoked access becomes 404, concurrent save becomes 409 with the original content kept, script and `javascript:` stripping, `.md`/`.txt`/`.docx` import, invalid file types, validation messages.
-- **End-to-end browser run** of the reviewer flow, plus a 390 px mobile check. All checks pass with zero console errors. Screenshots are in `docs/screenshots/`.
+- **17 API tests** (`backend/docs/tests`): owner/editor/viewer/stranger matrix, revoked access becomes 404, concurrent save becomes 409 with the original content kept, script and `javascript:` stripping, `.md`/`.txt`/`.docx` import, invalid file types, presence and previews, validation messages.
+- **End-to-end browser run** with three simultaneous users (15 checks, including presence, live updates and resolving a real conflict), plus a 390 px mobile check. All checks pass with zero console errors. Screenshots are in `docs/screenshots/`.
 - **Manual review** of every diff, with particular attention to the access checks in `views.py`/`access.py` and the autosave state machine, which are the two places where a subtle bug costs the most.
 - **Production check** after deploying: the same flows against the live URL with the Postgres database.
 
