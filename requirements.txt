@@ -1,0 +1,14 @@
+asgiref==3.13.0
+cobble==0.1.4
+dj-database-url==3.1.2
+Django==5.1.15
+djangorestframework==3.17.2
+mammoth==1.13.1
+Markdown==3.11.4
+nh3==0.3.8
+psycopg==3.3.10
+psycopg-binary==3.3.10
+sqlparse==0.6.1
+typing_extensions==4.16.0
+tzdata==2026.6
+whitenoise==6.12.0
